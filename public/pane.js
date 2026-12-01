@@ -182,7 +182,7 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
 
   // Keeps the line being written in the middle of the pane: once it drifts out
   // of the middle band the pane scrolls it back to the centre (smoothly, or at
-  // once for the first line of an edit), so what comes next is already in view.
+  // once for a new file), so what comes next is already in view.
   const keepCentered = (el, smooth) => {
     if (el.getClientRects().length === 0) return // a line out of the way has no place to go to
     const box = rowsEl.getBoundingClientRect()
@@ -231,10 +231,13 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
     nameEl.textContent = baseName(event.path)
     nameEl.title = event.path
     const lang = langOf(event.path)
+    // the same file again keeps its place, so the pane can scroll to the edit instead of snapping
+    const keptTop = current?.path === event.path ? rowsEl.scrollTop : null
     // side by side keeps the removed lines red, for they stay
     const built = build(rows, event, prefs.side, animate && !prefs.side)
     if (built.node) rowsEl.replaceChildren(built.node)
     else rowsEl.replaceChildren(...built.all)
+    if (keptTop !== null) rowsEl.scrollTop = keptTop
     const { all, adds } = built
     current = { id: event.id, path: event.path, event, rows, side: prefs.side, phase: 'writing', newest: null, timer: 0, delay: 0, settle: 0, fade: 0, finish: null }
     // the add/del colour fades 10s after the edit is done (counts on while paused)
@@ -268,11 +271,10 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
     const addRows = built.shown.filter(row => row.kind === 'add')
     adds.forEach(el => reveal(el, false))
     refresh()
-    if (prefs.follow && firstChanged) keepCentered(firstChanged, false)
+    if (prefs.follow && firstChanged) keepCentered(firstChanged, keptTop !== null)
     let at = 0 // ms of the plan played so far, at the normal pace
     let next = 0
     let before = performance.now()
-    let isStarted = false
     const step = () => {
       const now = performance.now()
       const elapsed = now - before
@@ -298,10 +300,7 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
       }
       if (moved !== null) {
         markNewest(moved || null)
-        if (moved && getPrefs().follow) {
-          keepCentered(moved, isStarted)
-          isStarted = true
-        }
+        if (moved && getPrefs().follow) keepCentered(moved, true)
       }
       updateBox()
       if (next >= steps.length) {
