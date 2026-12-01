@@ -7,6 +7,8 @@ import { importsOf, resolveImports } from './imports.js'
 // The repo's files and how long each is, for the Map view. Read-only.
 // shortcut: it walks the folder and skips a fixed list of build folders instead of reading .gitignore; use `git ls-files` if ignored files show up.
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '__pycache__', '.venv', '.next', 'coverage'])
+// files holding secrets (the app's own .token, .env and .env.local ...): never listed or opened
+const isSecret = name => /^\.(token|env(\..*)?)$/.test(name)
 const MAX_FILES = 20000 // the walk stops here, so a huge folder cannot hold the server up
 const MAX_BYTES = 1024 * 1024 // a bigger file is not read, so it counts as one line per 40 bytes
 
@@ -74,7 +76,7 @@ export const scanTree = async root => {
       const rel = prefix + entry.name
       if (entry.isDirectory()) {
         if (!SKIP.has(entry.name)) await walk(path.join(dir, entry.name), `${rel}/`)
-      } else if (entry.isFile()) {
+      } else if (entry.isFile() && !isSecret(entry.name)) {
         const file = path.join(dir, entry.name)
         const stat = await fs.stat(file).catch(() => null)
         const read = stat && (await readFile(file, stat.size, rel).catch(() => null))
@@ -97,13 +99,13 @@ export const scanTree = async root => {
 const VIEW_MAX = 300 * 1024 // the biggest file the Code view opens from its file tree
 
 // One file of the repo as text, for the Code view's file tree: { text }, or { error } with an HTTP status (404 not
-// there, or outside the repo or in a skipped folder; 413 too big; 415 not text). Read-only; never leaves `root`.
+// there, or outside the repo, in a skipped folder or a secret file; 413 too big; 415 not text). Read-only; never leaves `root`.
 export const readRepoFile = async (root, rel) => {
-  if (typeof rel !== 'string' || rel.split(/[\\/]/).some(part => SKIP.has(part))) return { error: 404 }
+  if (typeof rel !== 'string' || rel.split(/[\\/]/).some(part => SKIP.has(part) || isSecret(part))) return { error: 404 }
   try {
     const [base, real] = await Promise.all([fs.realpath(root), fs.realpath(path.resolve(root, rel))])
     const inside = path.relative(base, real)
-    if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return { error: 404 }
+    if (!inside || inside.startsWith('..') || path.isAbsolute(inside) || isSecret(path.basename(real))) return { error: 404 }
     const stat = await fs.stat(real)
     if (!stat.isFile()) return { error: 404 }
     if (stat.size > VIEW_MAX) return { error: 413 }
