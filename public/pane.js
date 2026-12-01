@@ -182,14 +182,16 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
 
   // Keeps the line being written in the middle of the pane: once it drifts out
   // of the middle band the pane scrolls it back to the centre (smoothly, or at
-  // once for a new file), so what comes next is already in view.
+  // once for a new file), so what comes next is already in view. Says whether
+  // it started a smooth scroll.
   const keepCentered = (el, smooth) => {
-    if (el.getClientRects().length === 0) return // a line out of the way has no place to go to
+    if (el.getClientRects().length === 0) return false // a line out of the way has no place to go to
     const box = rowsEl.getBoundingClientRect()
     const line = el.getBoundingClientRect()
     const off = line.top + line.height / 2 - (box.top + box.height / 2)
-    if (smooth && Math.abs(off) < box.height * 0.2) return
+    if (smooth && Math.abs(off) < box.height * 0.2) return false
     rowsEl.scrollTo({ top: rowsEl.scrollTop + off, behavior: smooth ? 'smooth' : 'instant' })
+    return smooth
   }
 
   const markNewest = el => {
@@ -271,7 +273,10 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
     const addRows = built.shown.filter(row => row.kind === 'add')
     adds.forEach(el => reveal(el, false))
     refresh()
-    if (prefs.follow && firstChanged) keepCentered(firstChanged, keptTop !== null)
+    // a smooth scroll to the edit comes first: typing waits until the view stops (or 1.5 s)
+    let waitUntil = prefs.follow && firstChanged && keepCentered(firstChanged, keptTop !== null) ? performance.now() + 1500 : 0
+    let lastTop = -1
+    let stillTicks = 0
     let at = 0 // ms of the plan played so far, at the normal pace
     let next = 0
     let before = performance.now()
@@ -280,6 +285,12 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
       const elapsed = now - before
       before = now
       if (isPaused()) return
+      if (waitUntil) {
+        stillTicks = rowsEl.scrollTop === lastTop ? stillTicks + 1 : 0
+        lastTop = rowsEl.scrollTop
+        if (stillTicks < 3 && now < waitUntil) return
+        waitUntil = 0
+      }
       at += mult === 0 ? Infinity : elapsed / mult
       let moved = null // the line the last step wrote on; `false` when it took none
       while (next < steps.length && steps[next].at <= at) {
