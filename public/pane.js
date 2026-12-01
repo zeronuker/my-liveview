@@ -258,7 +258,7 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
       onSettle(pane)
     }
     if (!animate) {
-      current.phase = 'edited'
+      current.phase = event.isFile ? 'viewing' : 'edited'
       fadeLater()
       refresh()
       firstChanged?.scrollIntoView({ block: 'center' })

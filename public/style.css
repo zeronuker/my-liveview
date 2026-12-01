@@ -421,7 +421,8 @@ h2 {
   overflow: auto;
 }
 
-#repos {
+#repos,
+#tree {
   display: none;
   flex: none;
   max-height: 38%;
@@ -430,11 +431,17 @@ h2 {
   padding-bottom: 6px;
 }
 
-body.map #repos {
+body.map #repos,
+body:not(.office) #tree {
   display: block;
 }
 
-#repo-list {
+#tree {
+  max-height: 50%;
+}
+
+#repo-list,
+#tree-list {
   padding: 0 8px;
 }
 

@@ -94,6 +94,26 @@ export const scanTree = async root => {
   return out
 }
 
+const VIEW_MAX = 300 * 1024 // the biggest file the Code view opens from its file tree
+
+// One file of the repo as text, for the Code view's file tree: { text }, or { error } with an HTTP status (404 not
+// there, or outside the repo or in a skipped folder; 413 too big; 415 not text). Read-only; never leaves `root`.
+export const readRepoFile = async (root, rel) => {
+  if (typeof rel !== 'string' || rel.split(/[\\/]/).some(part => SKIP.has(part))) return { error: 404 }
+  try {
+    const [base, real] = await Promise.all([fs.realpath(root), fs.realpath(path.resolve(root, rel))])
+    const inside = path.relative(base, real)
+    if (!inside || inside.startsWith('..') || path.isAbsolute(inside)) return { error: 404 }
+    const stat = await fs.stat(real)
+    if (!stat.isFile()) return { error: 404 }
+    if (stat.size > VIEW_MAX) return { error: 413 }
+    const buf = await fs.readFile(real)
+    return buf.subarray(0, 8000).includes(0) ? { error: 415 } : { text: buf.toString('utf8') }
+  } catch {
+    return { error: 404 }
+  }
+}
+
 // a git repo: a folder with .git in it (a folder, or a file in a worktree)
 export const isRepo = async dir => Boolean(dir) && path.isAbsolute(dir) && (await fs.stat(path.join(dir, '.git')).catch(() => null)) !== null
 

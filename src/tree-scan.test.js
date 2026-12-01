@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 
-import { gitHistory, isRepo, listRepos, scanTree } from './tree-scan.js'
+import { gitHistory, isRepo, listRepos, readRepoFile, scanTree } from './tree-scan.js'
 
 test('scanTree: lists files with their line counts and imports, skipping build folders and binaries', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-tree-'))
@@ -66,5 +66,26 @@ test('scanTree: in a git repo each file says when it last changed and how often;
     assert.deepEqual(await gitHistory(dir), [{ at: Date.parse('2020-01-02T00:00:00Z'), files: [['edited.js', 1, 0], ['old.js', 1, 0]] }])
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
+  }
+})
+
+test('readRepoFile: gives a text file, and refuses anything outside the repo, in a skipped folder, too big or binary', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-file-'))
+  const outside = fs.mkdtempSync(path.join(os.tmpdir(), 'lv-out-'))
+  try {
+    fs.mkdirSync(path.join(dir, 'src'))
+    fs.mkdirSync(path.join(dir, 'node_modules'))
+    fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'one\ntwo\n')
+    fs.writeFileSync(path.join(dir, 'node_modules', 'x.js'), 'x')
+    fs.writeFileSync(path.join(dir, 'big.txt'), 'x'.repeat(301 * 1024))
+    fs.writeFileSync(path.join(dir, 'pic.png'), Buffer.from([137, 80, 0, 1]))
+    fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret')
+    fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(dir, 'link.txt'))
+    assert.deepEqual(await readRepoFile(dir, 'src/a.js'), { text: 'one\ntwo\n' })
+    for (const [rel, error] of [['../' + path.basename(outside) + '/secret.txt', 404], ['link.txt', 404], ['node_modules/x.js', 404], ['src', 404], ['nope.js', 404], ['big.txt', 413], ['pic.png', 415]])
+      assert.deepEqual(await readRepoFile(dir, rel), { error }, rel)
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true })
+    fs.rmSync(outside, { recursive: true, force: true })
   }
 })

@@ -10,7 +10,7 @@ import { applyEdit, makeRows } from './diff.js'
 import { gitKind, summarize, titleOf } from './summary.js'
 import { readStatuses } from './sessions.js'
 import { readAppTitle } from './titles.js'
-import { gitHistory, isRepo, listRepos, readGraph, scanTree } from './tree-scan.js'
+import { gitHistory, isRepo, listRepos, readGraph, readRepoFile, scanTree } from './tree-scan.js'
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..')
 const PORT = Number(process.env.PORT) || 4747
@@ -183,6 +183,7 @@ const files = {
   '/inline.js': ['inline.js', 'text/javascript; charset=utf-8'],
   '/typing.js': ['typing.js', 'text/javascript; charset=utf-8'],
   '/whole.js': ['whole.js', 'text/javascript; charset=utf-8'],
+  '/filetree.js': ['filetree.js', 'text/javascript; charset=utf-8'],
   '/pane.js': ['pane.js', 'text/javascript; charset=utf-8'],
   '/place.js': ['place.js', 'text/javascript; charset=utf-8'],
   '/resize.js': ['resize.js', 'text/javascript; charset=utf-8'],
@@ -258,6 +259,15 @@ const server = http.createServer((req, res) => {
     const read = pathname === '/tree' ? scanTree : pathname === '/graph' ? readGraph : gitHistory
     // /graph: the Graphify graph the folder's repo has made, for the Nebula (404 when it has none)
     Promise.resolve(Boolean(cwd) && (seenCwds.has(cwd) || isRepo(cwd))).then(ok => (ok ? read(cwd).then(data => (data === null ? res.writeHead(404).end() : json(data))) : res.writeHead(404).end()))
+    return
+  }
+
+  if (req.method === 'GET' && pathname === '/file') {
+    // one file of a repo as plain text, for the Code view's file tree; the same folders as /tree
+    const cwd = url.searchParams.get('cwd')
+    Promise.resolve(Boolean(cwd) && (seenCwds.has(cwd) || isRepo(cwd)))
+      .then(ok => (ok ? readRepoFile(cwd, url.searchParams.get('path')) : { error: 404 }))
+      .then(({ text, error }) => (error ? res.writeHead(error).end() : res.writeHead(200, { 'content-type': 'text/plain; charset=utf-8' }).end(text)))
     return
   }
 

@@ -6,6 +6,7 @@ import { createRecorder } from './recorder.js'
 import { clamp, makeResizer } from './resize.js'
 import { fileLabels } from './tree.js'
 import { parseView } from './viewparam.js'
+import { fileRows, nestPaths } from './filetree.js'
 import { wholeRows } from './whole.js'
 
 const $ = id => document.getElementById(id)
@@ -169,7 +170,8 @@ let mapFolders = [] // the nebula's folders: [{ cloud, name, color }], listed un
 // the Map shows the repo of the chat picked, else of the chat that was active last
 // the Map shows a repo picked under Repos, else the chosen chat's folder, else the latest chat's
 let pickedRepo = ''
-const latestCwd = () => [...chats.values()].sort((a, b) => b.lastAt - a.lastAt)[0]?.cwd ?? ''
+const latestChat = () => [...chats.values()].sort((a, b) => b.lastAt - a.lastAt)[0]
+const latestCwd = () => latestChat()?.cwd ?? ''
 const mapCwd = () => pickedRepo || (chats.get(selected)?.cwd ?? latestCwd())
 
 // the Map's list of repos: the git repos in the folder set in Settings, else in the folder that holds the latest chat's repo
@@ -228,6 +230,65 @@ const repoList = () => {
     })
   })
 }
+
+/* the Code view's file tree: the files of the selected chat's repo (else the latest chat's); pressing one shows it whole */
+
+const treeChat = () => chats.get(selected) ?? latestChat()
+let treeFiles = [] // the repo's file paths, below its folder, with forward slashes
+let treeFrom = '' // the folder they were read from
+let treeTimer = 0
+const treeSeen = new Set() // folders drawn since the page opened: each starts shut
+const loadTree = () => {
+  if (prefs.office) return // only the Code view shows the tree
+  const dir = treeChat()?.cwd ?? ''
+  if (dir === treeFrom) return
+  treeFrom = dir
+  if (!dir) return void (treeFiles = [])
+  fetch(`/tree?cwd=${encodeURIComponent(dir)}`)
+    .then(res => (res.ok ? res.json() : []))
+    .catch(() => [])
+    .then(list => {
+      if (dir !== treeFrom) return
+      treeFiles = list.map(file => file.path)
+      scheduleLists()
+    })
+}
+// a file made while the page is open appears in the tree (a moment later, so a burst reads the folder once)
+const reloadTreeSoon = () => {
+  clearTimeout(treeTimer)
+  treeTimer = setTimeout(() => {
+    treeFrom = ''
+    scheduleLists()
+  }, 2000)
+}
+const REFUSED = { 404: 'this file could not be read', 413: 'this file is over 300 KB', 415: 'this file is not text' }
+const absPath = (cwd, rel) => {
+  const sep = cwd.includes('\\') ? '\\' : '/'
+  return `${cwd}${sep}${rel.replaceAll('/', sep)}`
+}
+const viewFile = async rel => {
+  const cwd = treeFrom
+  const path = absPath(cwd, rel)
+  const res = await fetch(`/file?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(rel)}`).catch(() => null)
+  let rows = res?.ok ? fileRows(await res.text()) : [{ kind: 'gap', text: `... ${REFUSED[res?.status] ?? REFUSED[404]}` }]
+  if (rows.length === 0) rows = [{ kind: 'gap', text: '... this file is empty' }]
+  resetView({ id: `file:${path}`, sessionId: treeChat()?.id ?? '', path, rows, isFile: true, isNew: false })
+}
+const treeNodes = (dir, cwd) => [
+  ...dir.dirs.map(folder => {
+    const key = `t:${cwd}/${folder.path}`
+    if (!treeSeen.has(key)) {
+      treeSeen.add(key)
+      collapsed.add(key)
+    }
+    // a shut folder is not drawn inside (a big repo has thousands of files); one stand-in row makes it open-able
+    return node({ key, iconName: 'folder', label: folder.name, opensOnPress: true, kids: collapsed.has(key) ? [item('li')] : treeNodes(folder, cwd) })
+  }),
+  ...dir.files.map(file =>
+    node({ key: `t:${cwd}/${file.path}`, iconName: 'file', label: file.name, title: file.path, isSelected: panes.some(pane => pane.current?.path === absPath(cwd, file.path)), onPress: () => viewFile(file.path) }),
+  ),
+]
+const fileTree = () => (treeFiles.length ? treeNodes(nestPaths(treeFiles), treeFrom) : [item('li', 'empty', treeFrom ? 'No files found in this folder.' : 'Start a Claude chat to list its files here.')])
 
 // the recording is a download, named after the day and time
 const download = (blob, name) => {
@@ -361,7 +422,7 @@ const refreshState = () => {
 // The rows to draw: the whole file when it is wanted and still kept, else the
 // changed part, with a line saying why when the whole file was wanted.
 const rowsFor = event => {
-  if (!prefs.whole || event.tooBig) return event.rows
+  if (!prefs.whole || event.tooBig || event.isFile) return event.rows
   const text = wholeCache.get(event.id)
   const whole = typeof text === 'string' ? wholeRows(event.rows, text) : null
   if (whole) return whole
@@ -707,6 +768,7 @@ const chatTree = () => {
 const renderLists = () => {
   isListsDue = false
   loadRepos()
+  loadTree()
   map.setRepo(mapCwd())
   $('map-empty').hidden = Boolean(mapCwd()) && mapFiles !== 0
   $('map-empty').textContent = mapCwd()
@@ -715,6 +777,7 @@ const renderLists = () => {
       ? 'Pick a repo under Repos on the left, or start a Claude chat, to see it here.'
       : 'Start a Claude chat, or set your repos folder in Settings, to see a repo here.'
   $('chat-list').replaceChildren(chatTree())
+  $('tree-list').replaceChildren(...fileTree())
   $('repo-list').replaceChildren(...(repos.length ? repoList() : [item('li', 'empty', 'Set your repos folder in Settings (Map) to list them here.')]))
 
   // a notice when a chat is waiting on a permission
@@ -1175,6 +1238,7 @@ source.onmessage = message => {
       last: event,
     })
     latest.set(event.sessionId, event)
+    if (event.isNew && !isReplaying) reloadTreeSoon()
     if (!isReplaying) ingest(event) // every chat's edits are shown, whichever chat is selected
   } else if (event.type === 'done') {
     results.set(event.id, event.ok)
