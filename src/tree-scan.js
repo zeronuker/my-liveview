@@ -7,8 +7,8 @@ import { importsOf, resolveImports } from './imports.js'
 // The repo's files and how long each is, for the Map view. Read-only.
 // shortcut: it walks the folder and skips a fixed list of build folders instead of reading .gitignore; use `git ls-files` if ignored files show up.
 const SKIP = new Set(['.git', 'node_modules', 'dist', 'build', 'target', '__pycache__', '.venv', '.next', 'coverage'])
-// files holding secrets (the app's own .token, .env and .env.local ...): never listed or opened
-const isSecret = name => /^\.(token|env(\..*)?)$/.test(name)
+// files holding secrets (the app's own .token, .env and .env.local ..., and keys: *.pem, *.key): never listed or opened
+const isSecret = name => /^\.(token|env(\..*)?)$|\.(pem|key)$/i.test(name)
 const MAX_FILES = 20000 // the walk stops here, so a huge folder cannot hold the server up
 const MAX_BYTES = 1024 * 1024 // a bigger file is not read, so it counts as one line per 40 bytes
 

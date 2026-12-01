@@ -16,7 +16,7 @@ test('scanTree: lists files with their line counts and imports, skipping build f
     fs.writeFileSync(path.join(dir, 'src', 'c.js'), '')
     fs.writeFileSync(path.join(dir, 'node_modules', 'skip.js'), 'x\n')
     fs.writeFileSync(path.join(dir, 'pic.png'), Buffer.from([137, 80, 0, 1, 2]))
-    for (const name of ['.token', '.env', '.env.local']) fs.writeFileSync(path.join(dir, name), 'secret\n') // never listed
+    for (const name of ['.token', '.env', '.env.local', 'id.pem', 'server.KEY']) fs.writeFileSync(path.join(dir, name), 'secret\n') // never listed
     fs.writeFileSync(path.join(dir, 'model.bin'), Buffer.concat([Buffer.from([1, 0, 2]), Buffer.alloc(1100 * 1024, 7)])) // big and binary: left out too
     const tree = (await scanTree(dir)).sort((a, b) => (a.path < b.path ? -1 : 1))
     assert.deepEqual(tree, [{ path: 'a.txt', lines: 3 }, { path: 'src/b.js', lines: 2, imports: ['src/c.js'] }, { path: 'src/c.js', lines: 0 }])
@@ -78,14 +78,14 @@ test('readRepoFile: gives a text file, and refuses anything outside the repo, in
     fs.mkdirSync(path.join(dir, 'node_modules'))
     fs.writeFileSync(path.join(dir, 'src', 'a.js'), 'one\ntwo\n')
     fs.writeFileSync(path.join(dir, 'node_modules', 'x.js'), 'x')
-    for (const name of ['.token', '.env', '.env.local']) fs.writeFileSync(path.join(dir, name), 'secret')
+    for (const name of ['.token', '.env', '.env.local', 'id.pem', 'server.KEY']) fs.writeFileSync(path.join(dir, name), 'secret')
     fs.writeFileSync(path.join(dir, 'big.txt'), 'x'.repeat(301 * 1024))
     fs.writeFileSync(path.join(dir, 'pic.png'), Buffer.from([137, 80, 0, 1]))
     fs.writeFileSync(path.join(outside, 'secret.txt'), 'secret')
     fs.symlinkSync(path.join(outside, 'secret.txt'), path.join(dir, 'link.txt'))
     fs.symlinkSync(path.join(dir, '.token'), path.join(dir, 'innocent.txt')) // a link to a secret file
     assert.deepEqual(await readRepoFile(dir, 'src/a.js'), { text: 'one\ntwo\n' })
-    for (const [rel, error] of [['../' + path.basename(outside) + '/secret.txt', 404], ['link.txt', 404], ['innocent.txt', 404], ['node_modules/x.js', 404], ['.token', 404], ['.env', 404], ['.env.local', 404], ['src', 404], ['nope.js', 404], ['big.txt', 413], ['pic.png', 415]])
+    for (const [rel, error] of [['../' + path.basename(outside) + '/secret.txt', 404], ['link.txt', 404], ['innocent.txt', 404], ['node_modules/x.js', 404], ['.token', 404], ['.env', 404], ['.env.local', 404], ['id.pem', 404], ['server.KEY', 404], ['src', 404], ['nope.js', 404], ['big.txt', 413], ['pic.png', 415]])
       assert.deepEqual(await readRepoFile(dir, rel), { error }, rel)
   } finally {
     fs.rmSync(dir, { recursive: true, force: true })
