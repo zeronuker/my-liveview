@@ -950,6 +950,14 @@ for (const button of document.querySelectorAll('[data-show] button')) button.onc
 
 // the panels that open and close: the chats, the City's layers, the new-window menu
 $('b-nav').onclick = () => save('nav', !prefs.nav)
+// Files opens to fill the sidebar; shutting it puts the view back as the chat's latest edit
+let treeOpen = false
+$('tree-toggle').onclick = () => {
+  treeOpen = !treeOpen
+  document.body.classList.toggle('files-open', treeOpen)
+  $('tree-toggle').setAttribute('aria-expanded', String(treeOpen))
+  if (!treeOpen) select(selected)
+}
 // The controls fold into a pill at the left and grow out of it. Opening widens the bar with a springy overshoot while its
 // buttons slide in one after another; folding sends them away first, then draws the bar in.
 // the Time-lapse bar above the controls takes their width and height (see #replay), including while they open and fold

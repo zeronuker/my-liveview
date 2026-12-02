@@ -440,6 +440,48 @@ body:not(.office) #tree {
   max-height: 50%;
 }
 
+/* Files is a heading you press: shut it shows only the heading, open it fills the sidebar */
+#tree h2 {
+  padding: 0;
+}
+
+#tree-toggle {
+  display: block;
+  width: 100%;
+  padding: 12px 16px 8px;
+  border: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+#tree-toggle::before {
+  content: '▸ ';
+}
+
+body.files-open #tree-toggle::before {
+  content: '▾ ';
+}
+
+body:not(.files-open) #tree-list {
+  display: none;
+}
+
+body.files-open:not(.office) #tree {
+  flex: 1;
+  min-height: 0;
+  max-height: none;
+}
+
+body.files-open:not(.office) #chat-list,
+body.files-open:not(.office) nav > h2:first-child {
+  display: none;
+}
+
 #repo-list,
 #tree-list {
   padding: 0 8px;
