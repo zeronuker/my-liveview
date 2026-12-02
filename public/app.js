@@ -234,31 +234,31 @@ const repoList = () => {
 /* the Code view's file tree: the files of the selected chat's repo (else the latest chat's); pressing one shows it whole */
 
 const treeChat = () => chats.get(selected) ?? latestChat()
-let treeFiles = [] // the repo's file paths, below its folder, with forward slashes
-let treeFrom = '' // the folder they were read from
+const treeFiles = new Map() // repo folder -> its file paths, below it, with forward slashes; read when the repo is first opened
+const treeBusy = new Set() // repo folders being read now
 let treeTimer = 0
 const treeSeen = new Set() // folders drawn since the page opened: each starts shut
-const loadTree = () => {
-  if (prefs.office) return // only the Code view shows the tree
-  const dir = treeChat()?.cwd ?? ''
-  if (dir === treeFrom) return
-  treeFrom = dir
-  if (!dir) return void (treeFiles = [])
+const loadRepoFiles = dir => {
+  if (treeBusy.has(dir)) return
+  treeBusy.add(dir)
   fetch(`/tree?cwd=${encodeURIComponent(dir)}`)
     .then(res => (res.ok ? res.json() : []))
     .catch(() => [])
     .then(list => {
-      if (dir !== treeFrom) return
-      treeFiles = list.map(file => file.path)
+      treeBusy.delete(dir)
+      treeFiles.set(dir, list.map(file => file.path))
       scheduleLists()
     })
 }
-// a file made while the page is open appears in the tree (a moment later, so a burst reads the folder once)
+// a file made while the page is open appears in the tree (a moment later, so a burst reads the folder once):
+// open repos are read again, shut ones when next opened
 const reloadTreeSoon = () => {
   clearTimeout(treeTimer)
   treeTimer = setTimeout(() => {
-    treeFrom = ''
-    scheduleLists()
+    for (const dir of [...treeFiles.keys()]) {
+      if (collapsed.has(`t:${dir}`)) treeFiles.delete(dir)
+      else loadRepoFiles(dir)
+    }
   }, 2000)
 }
 const REFUSED = { 404: 'this file could not be read', 413: 'this file is over 300 KB', 415: 'this file is not text' }
@@ -266,8 +266,7 @@ const absPath = (cwd, rel) => {
   const sep = cwd.includes('\\') ? '\\' : '/'
   return `${cwd}${sep}${rel.replaceAll('/', sep)}`
 }
-const viewFile = async rel => {
-  const cwd = treeFrom
+const viewFile = async (cwd, rel) => {
   const path = absPath(cwd, rel)
   const res = await fetch(`/file?cwd=${encodeURIComponent(cwd)}&path=${encodeURIComponent(rel)}`).catch(() => null)
   let rows = res?.ok ? fileRows(await res.text()) : [{ kind: 'gap', text: `... ${REFUSED[res?.status] ?? REFUSED[404]}` }]
@@ -285,10 +284,25 @@ const treeNodes = (dir, cwd) => [
     return node({ key, iconName: 'folder', label: folder.name, opensOnPress: true, kids: collapsed.has(key) ? [item('li')] : treeNodes(folder, cwd) })
   }),
   ...dir.files.map(file =>
-    node({ key: `t:${cwd}/${file.path}`, iconName: 'file', label: file.name, title: file.path, isSelected: panes.some(pane => pane.current?.path === absPath(cwd, file.path)), onPress: () => viewFile(file.path) }),
+    node({ key: `t:${cwd}/${file.path}`, iconName: 'file', label: file.name, title: file.path, isSelected: panes.some(pane => pane.current?.path === absPath(cwd, file.path)), onPress: () => viewFile(cwd, file.path) }),
   ),
 ]
-const fileTree = () => (treeFiles.length ? treeNodes(nestPaths(treeFiles), treeFrom) : [item('li', 'empty', treeFrom ? 'No files found in this folder.' : 'Start a Claude chat to list its files here.')])
+// the repos in the Repos folder, each opening to its folders and files; a repo's files are read when it is first opened
+const fileTree = () =>
+  repos.length
+    ? repos.map(repo => {
+        const key = `t:${repo.path}`
+        if (!treeSeen.has(key)) {
+          treeSeen.add(key)
+          collapsed.add(key)
+        }
+        const open = !collapsed.has(key)
+        const files = treeFiles.get(repo.path)
+        if (open && !files && !prefs.office) loadRepoFiles(repo.path)
+        const kids = !open ? [item('li')] : !files ? [item('li', 'empty', 'Reading files...')] : files.length ? treeNodes(nestPaths(files), repo.path) : [item('li', 'empty', 'No files found in this repo.')]
+        return node({ key, iconName: 'folder', label: repo.name, title: repo.path, opensOnPress: true, kids })
+      })
+    : [item('li', 'empty', 'Set your repos folder in Settings (Map) to list them here.')]
 
 // the recording is a download, named after the day and time
 const download = (blob, name) => {
@@ -768,7 +782,6 @@ const chatTree = () => {
 const renderLists = () => {
   isListsDue = false
   loadRepos()
-  loadTree()
   map.setRepo(mapCwd())
   $('map-empty').hidden = Boolean(mapCwd()) && mapFiles !== 0
   $('map-empty').textContent = mapCwd()
