@@ -1,6 +1,7 @@
 // The OxygenOS-style feel layer's script (styles are in oxygen.css): the gliding pill under segmented controls, tap ripples,
 // the alert pill, flags for new list items, the glow on changed counts, and the pop on the status chip.
-// Nothing here changes what the app does; it only watches the page. Every piece does nothing when the system asks for less motion.
+// Nothing here changes what the app does; it only watches the page. When the system asks for less motion nothing moves, and the
+// alert pill just shows and goes.
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)')
 const motionOn = () => !reduce.matches
@@ -41,11 +42,10 @@ document.addEventListener('pointerdown', e => {
   dot.addEventListener('animationend', () => dot.remove(), { once: true })
 }, { passive: true })
 
-// 10. the alert pill: a dot grows into a pill with a message, holds, then shrinks away
+// 10. the alert pill: a dot grows into a pill with a message, holds, then shrinks and fades away
 let alertEl = null
 let alertTimers = []
 export function showAlert(text) {
-  if (!motionOn()) return
   alertTimers.forEach(clearTimeout)
   alertEl?.remove()
   alertEl = document.createElement('div')
@@ -58,10 +58,12 @@ export function showAlert(text) {
   alertEl.append(label)
   document.body.append(alertEl)
   const el = alertEl
+  // shrinking takes 3.2x of the 260ms speed, the fade after it 1x; with less motion it goes at once
   alertTimers = [
     setTimeout(() => el.classList.add('open'), 30),
-    setTimeout(() => el.classList.remove('open'), 3030),
-    setTimeout(() => el.remove(), 3800),
+    setTimeout(() => (motionOn() ? el.classList.remove('open') : el.remove()), 3030),
+    setTimeout(() => el.classList.add('gone'), 3870),
+    setTimeout(() => el.remove(), 4130),
   ]
 }
 

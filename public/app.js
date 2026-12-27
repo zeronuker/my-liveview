@@ -121,6 +121,15 @@ const item = (tag, className, ...children) => {
 // is this chat the one selected, or is every chat
 const isShown = sessionId => !selected || selected === sessionId
 
+/* motion */
+
+const MOTION_MS = 260 // 1x, the same as --motion and --cbs-dur
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
+// plays `frames` on el at 1x; nothing with less motion. `fill: 'forwards'` holds the end until the caller takes el away
+const move = (el, frames, fill = 'none') => (el && !reduceMotion.matches ? el.animate(frames, { duration: MOTION_MS, easing: 'ease-out', fill }) : null)
+// a folder's rows: from nothing to their height
+const unfoldFrames = el => [{ height: '0px', paddingTop: '0px', opacity: 0, overflow: 'hidden' }, { height: `${el.offsetHeight}px`, opacity: 1, overflow: 'hidden' }]
+
 /* the panes: up to four files watched at once */
 
 const panes = [0, 1, 2, 3].map(index =>
@@ -131,10 +140,16 @@ const panes = [0, 1, 2, 3].map(index =>
     didFail: id => results.get(id) === false,
     onSettle: () => drain(),
     onStatus: () => refreshState(),
-    onClose: pane => {
-      pane.hide()
-      layoutPanes()
-      drain()
+    onClose: async pane => {
+      const shown = pane.current
+      const fade = move(pane.root, [{ opacity: 1 }, { opacity: 0 }], 'forwards')
+      await fade?.finished
+      if (pane.current === shown) { // an edit that arrived during the fade keeps the pane
+        pane.hide()
+        layoutPanes()
+        drain()
+      }
+      fade?.cancel()
     },
   }),
 )
@@ -593,10 +608,33 @@ const icon = (name, className) => {
   return svg
 }
 
-const toggleFolder = key => {
+let unfolded = null // the folder just opened: its rows grow in at the next redraw
+const toggleFolder = async (key, li) => {
+  const shutting = !collapsed.has(key)
+  if (shutting) {
+    li.querySelector(':scope > .nrow > .twisty')?.setAttribute('aria-expanded', 'false')
+    const kids = li.querySelector(':scope > .kids')
+    if (kids) await move(kids, unfoldFrames(kids).reverse(), 'forwards')?.finished
+    if (collapsed.has(key)) return // a second press got here first
+  }
   if (!collapsed.delete(key)) collapsed.add(key)
   store.set('collapsed', [...collapsed])
+  unfolded = shutting ? null : key
   scheduleLists()
+}
+// the rows are new after a redraw, so the folder just opened is found again and played
+const playUnfold = () => {
+  if (!unfolded) return
+  const li = document.querySelector(`li[data-key="${CSS.escape(unfolded)}"]`)
+  unfolded = null
+  const arrow = li?.querySelector(':scope > .nrow > .twisty')
+  if (arrow) { // born turned: set it back so that it turns again
+    arrow.setAttribute('aria-expanded', 'false')
+    void arrow.offsetWidth
+    arrow.setAttribute('aria-expanded', 'true')
+  }
+  const kids = li?.querySelector(':scope > .kids')
+  if (kids) move(kids, unfoldFrames(kids))
 }
 
 // One row of a tree: an arrow when it holds others, an icon, a name and
@@ -613,7 +651,7 @@ const node = ({ key, iconName, label, title, badge, right, meta, kids = [], isSe
     twisty.type = 'button'
     twisty.setAttribute('aria-expanded', String(isOpen))
     twisty.setAttribute('aria-label', `${isOpen ? 'Collapse' : 'Expand'} ${label}`)
-    twisty.onclick = () => toggleFolder(key)
+    twisty.onclick = () => toggleFolder(key, li)
     row.append(twisty)
   } else row.append(item('span', 'twisty gap'))
 
@@ -628,10 +666,11 @@ const node = ({ key, iconName, label, title, badge, right, meta, kids = [], isSe
   if (title) main.title = activity ? `${title}\n(${activity})` : title
   if (onRename) main.ondblclick = onRename
   if (isSelected) main.setAttribute('aria-current', 'true')
-  main.onclick = () => (opensOnPress && kids.length > 0 ? toggleFolder(key) : onPress?.())
+  main.onclick = () => (opensOnPress && kids.length > 0 ? toggleFolder(key, li) : onPress?.())
   row.append(main)
 
   const li = item('li', 'node', row)
+  li.dataset.key = key
   if (kids.length > 0 && isOpen) li.append(item('ul', 'kids', ...kids))
   return li
 }
@@ -792,6 +831,7 @@ const renderLists = () => {
   $('chat-list').replaceChildren(chatTree())
   $('tree-list').replaceChildren(...fileTree())
   $('repo-list').replaceChildren(...(repos.length ? repoList() : [item('li', 'empty', 'Set your repos folder in Settings (Map) to list them here.')]))
+  playUnfold()
 
   // a notice when a chat is waiting on a permission
   const asking = [...chats.keys()].filter(id => office.chatInfo(id).asking)
@@ -965,14 +1005,20 @@ for (const button of document.querySelectorAll('[data-show] button')) button.onc
 $('b-nav').onclick = () => save('nav', !prefs.nav)
 // Files opens to fill the sidebar; shutting it puts the view back as the chat's latest edit
 let treeOpen = false
-$('tree-toggle').onclick = () => {
-  treeOpen = !treeOpen
+$('tree-toggle').onclick = async () => {
+  const opening = !treeOpen
+  const frames = [{ opacity: 0, translate: '0 -8px' }, { opacity: 1, translate: '0 0' }]
+  const fade = opening ? null : move($('tree-list'), [...frames].reverse(), 'forwards')
+  await fade?.finished
+  treeOpen = opening
   document.body.classList.toggle('files-open', treeOpen)
   $('tree-toggle').setAttribute('aria-expanded', String(treeOpen))
-  if (!treeOpen) select(selected)
+  fade?.cancel()
+  if (opening) move($('tree-list'), frames)
+  else select(selected)
 }
 // The controls fold into a pill at the left and grow out of it. Opening widens the bar with a springy overshoot while its
-// buttons slide in one after another; folding sends them away first, then draws the bar in.
+// buttons slide in; folding sends them away first, then draws the bar in.
 // the Time-lapse bar above the controls takes their width and height (see #replay), including while they open and fold
 new ResizeObserver(() => {
   const { width, height } = $('dock').getBoundingClientRect()
@@ -982,29 +1028,25 @@ new ResizeObserver(() => {
 const DOCK_SPRING = 'cubic-bezier(0.34, 1.3, 0.64, 1)'
 let dockAt = -Infinity // when the last fold or opening began; a click during it is ignored
 $('b-dock').onclick = async () => {
-  if (performance.now() - dockAt < 700) return
+  if (performance.now() - dockAt < MOTION_MS) return
   const dock = $('dock')
-  const parts = () => [...dock.querySelectorAll('button:not(#b-dock), .seg, .sep')].filter(el => el.offsetParent)
-  if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return save('dock', !prefs.dock)
+  const replay = $('replay') // the Time-lapse bar goes and comes with the controls
+  const parts = () => [...dock.querySelectorAll('button:not(#b-dock), .seg, .sep'), replay].filter(el => el.offsetParent)
+  if (reduceMotion.matches) return save('dock', !prefs.dock)
   dockAt = performance.now()
   dock.style.overflow = 'hidden'
   try {
-    const replay = $('replay') // the Time-lapse bar goes and comes with the controls
     const slide = [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-14px)' }]
-    // folding: the Time-lapse bar leaves first, then the controls' buttons, then the bar they sit in
-    const bar = prefs.dock && replay.offsetParent ? replay.animate(slide, { duration: 240, easing: 'ease-in', fill: 'forwards' }) : null
-    await bar?.finished
-    const gone = prefs.dock ? [...parts().reverse().map((el, i) => el.animate({ opacity: [1, 0], transform: ['none', 'translateX(-14px)'] }, { duration: 160, delay: i * 15, easing: 'ease-in', fill: 'forwards' }))] : []
+    // folding: the buttons leave, then the bar draws in, 1x for the two together
+    const gone = prefs.dock ? parts().map(el => el.animate(slide, { duration: MOTION_MS * 0.4, easing: 'ease-in', fill: 'forwards' })) : []
     await Promise.all(gone.map(a => a.finished))
     const from = dock.getBoundingClientRect()
     save('dock', !prefs.dock)
-    bar?.cancel()
     gone.forEach(a => a.cancel()) // they are hidden now; the next opening must find them as they were
     const to = dock.getBoundingClientRect()
-    const size = dock.animate({ width: [`${from.width}px`, `${to.width}px`], height: [`${from.height}px`, `${to.height}px`] }, { duration: 460, easing: DOCK_SPRING })
-    if (prefs.dock) parts().forEach((el, i) => el.animate({ opacity: [0, 1], transform: ['translateX(-14px)', 'none'] }, { duration: 320, delay: 80 + i * 30, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }))
-    // opening: the controls first, the Time-lapse bar when they have opened (held out of sight until then)
-    if (prefs.dock && replay.offsetParent) replay.animate(slide.toReversed(), { duration: 420, delay: 440, easing: DOCK_SPRING, fill: 'both' })
+    const size = dock.animate({ width: [`${from.width}px`, `${to.width}px`], height: [`${from.height}px`, `${to.height}px`] }, { duration: prefs.dock ? MOTION_MS : MOTION_MS * 0.6, easing: DOCK_SPRING })
+    // opening: the bar widens while its buttons slide in
+    if (prefs.dock) parts().forEach(el => el.animate([...slide].reverse(), { duration: MOTION_MS, easing: DOCK_SPRING, fill: 'backwards' }))
     await size.finished
   } finally {
     dock.style.overflow = ''
@@ -1067,7 +1109,6 @@ $('repos-dir').onchange = () => {
 
 // Settings: the gear opens it; the cross, a click outside it, or Escape closes it; a tab for each part of the app.
 // It pops in (slides up in a narrow window) and back out; changing tab slides the page and glides the highlight.
-const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)')
 let settingsTimer = 0
 const placeTabMark = glide => {
   const mark = document.querySelector('.cbs-ind')
@@ -1086,6 +1127,8 @@ const setSettings = on => {
   const box = $('settings')
   clearTimeout(settingsTimer)
   $('b-gear').setAttribute('aria-expanded', String(on))
+  // the page behind cannot be reached while the window is open
+  for (const el of document.body.children) if (el !== box) el.inert = on
   if (on) {
     box.classList.remove('closing')
     box.hidden = false
@@ -1094,11 +1137,12 @@ const setSettings = on => {
     return
   }
   if (box.hidden) return
+  $('b-gear').focus({ preventScroll: true })
   box.classList.add('closing')
   settingsTimer = setTimeout(() => {
     box.hidden = true
     box.classList.remove('closing')
-  }, reduceMotion.matches ? 0 : 210)
+  }, reduceMotion.matches ? 0 : MOTION_MS)
 }
 const tabOrder = [...document.querySelectorAll('.stab')].map(el => el.dataset.tab)
 const showTab = tab => {

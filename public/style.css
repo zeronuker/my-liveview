@@ -460,11 +460,14 @@ body:not(.office) #tree {
 }
 
 #tree-toggle::before {
-  content: '▸ ';
+  content: '▸';
+  display: inline-block;
+  margin-right: 0.35em;
+  transition: rotate var(--motion);
 }
 
 body.files-open #tree-toggle::before {
-  content: '▾ ';
+  rotate: 90deg;
 }
 
 body:not(.files-open) #tree-list {
@@ -728,7 +731,7 @@ body:not(.dock-open) #dock > :not(#b-dock) {
 #b-dock .ic-chev {
   width: 14px;
   height: 14px;
-  transition: transform 0.2s;
+  transition: transform var(--motion);
 }
 
 body.dock-open #b-dock .ic-chev {
@@ -1066,9 +1069,9 @@ small {
   --cbs-dim: #6b7488;
   --cbs-line: rgba(10, 16, 32, 0.08);
   --cbs-line-2: rgba(10, 16, 32, 0.16);
-  --cbs-acc: #1cc2a3;
+  --cbs-acc: #0a7d68;
   --cbs-on-acc: #ffffff;
-  --cbs-grad: linear-gradient(135deg, #1cc2a3 0%, #1f76e8 55%, #4554da 100%);
+  --cbs-grad: linear-gradient(135deg, #0a7d68 0%, #1f76e8 55%, #4554da 100%);
   --cbs-scrim: rgba(10, 16, 32, 0.32);
 }
 :root[data-theme='contrast'] .cbs-overlay {
@@ -1090,7 +1093,7 @@ small {
   display: none;
 }
 .cbs-overlay.closing {
-  animation: cbs-fade-out calc(var(--cbs-dur) * 0.8) ease-in forwards;
+  animation: cbs-fade-out var(--cbs-dur) ease-in forwards;
   pointer-events: none;
 }
 
@@ -1109,7 +1112,7 @@ small {
   outline: none;
 }
 .cbs-overlay.closing .cbs {
-  animation: cbs-pop-out calc(var(--cbs-dur) * 0.75) ease-in forwards;
+  animation: cbs-pop-out var(--cbs-dur) ease-in forwards;
 }
 .cbs :is(.cf-l1, .cf-l2, .cf-l3, .cf-l4) {
   display: flex;
@@ -1355,7 +1358,7 @@ small {
   .cbs-row.wide { flex-direction: column; align-items: stretch; gap: 9px; }
   .cbs-row.wide .cbs-row-c { flex-shrink: 1; min-width: 0; }
   .cbs-row.wide .cbs-row-c > * { width: 100%; }
-  .cbs-row.wide .seg button { flex: 1; padding-inline: 4px; }
+  #settings .cbs-row.wide .seg button { flex: 1; min-width: 0; padding-inline: 4px; }
 }
 
 /* the controls, square and mono like the rest of the brand */
@@ -1468,13 +1471,13 @@ small {
   .cbs-overlay { padding: 0; }
   .cbs {
     --cf-c: 0px;
-    --cbs-grad: var(--cbs-face);
     width: 100%;
     height: 100%;
     filter: none;
     animation: cbs-up calc(var(--cbs-dur) * 1.15) cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
-  .cbs-overlay.closing .cbs { animation: cbs-down calc(var(--cbs-dur) * 0.8) ease-in forwards; }
+  .cbs .cf-l1, .cbs .cf-l3 { background: var(--cbs-face); }
+  .cbs-overlay.closing .cbs { animation: cbs-down var(--cbs-dur) ease-in forwards; }
   .cbs-head { padding: calc(10px + env(safe-area-inset-top, 0px)) 12px 10px 16px; }
   .cbs-title h2 { font-size: 19px; }
   .cbs-rail { width: 78px; padding: 8px 6px; }
@@ -1528,6 +1531,14 @@ body.full #rz-nav {
   .seg.big button {
     min-width: 0;
   }
+}
+
+/* the smallest phones: tighter, so no top-bar button is squeezed */
+@media (max-width: 360px) {
+  #top { gap: 4px; padding: 0 4px; }
+  #top .center { gap: 0; }
+  #top > .icon-btn { flex: none; }
+  #top .seg.big button { padding: 0 8px; }
 }
 
 @media (pointer: coarse) {
@@ -1598,7 +1609,7 @@ nav > ul {
 .chev {
   width: 12px;
   height: 12px;
-  transition: transform 0.15s;
+  transition: transform var(--motion);
 }
 
 .twisty[aria-expanded='true'] .chev {
@@ -2101,8 +2112,16 @@ body.paused .dot {
 
 @media (prefers-reduced-motion: reduce) {
   .caret,
-  .dot {
+  .dot,
+  .dot[data-state='writing'],
+  #b-record[aria-pressed='true'] .rec {
     animation: none;
+  }
+
+  #tree-toggle::before,
+  #b-dock .ic-chev,
+  .chev {
+    transition: none;
   }
 
   .nrow.busy::after {
@@ -2218,8 +2237,7 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
    all for anyone whose system asks for less motion. A panel that hides with the hidden attribute fades out before it goes
    (transition-behavior: allow-discrete, Chrome and Edge 116 and later; elsewhere it simply stays instant). */
 :root {
-  --motion: 240ms;
-  --motion-fast: 150ms;
+  --motion: 260ms;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -2240,7 +2258,7 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
 
   .pane,
   .grp > * {
-    animation: fade-in var(--motion-fast) ease-out both;
+    animation: fade-in var(--motion) ease-out both;
   }
 
   .seg button {
@@ -2250,11 +2268,11 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
   /* menus and floating panels: they rise in and fade, and fade out when closed */
   :is(.menu, #map-show, #replay, #inspector, #banner, #map-caption) {
     --rise: 8px;
-    transition: opacity var(--motion-fast) ease, translate var(--motion) var(--ease), display var(--motion-fast) allow-discrete;
+    transition: opacity var(--motion) ease, translate var(--motion) var(--ease), display var(--motion) allow-discrete;
   }
 
-  .menu {
-    --rise: -6px;
+  #pop-menu {
+    --rise: -8px;
   }
 
   :is(.menu, #map-show, #replay, #inspector, #banner, #map-caption)[hidden] {
@@ -2269,10 +2287,28 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
     }
   }
 
+  #map-tip,
+  #map-empty {
+    transition: opacity var(--motion) ease, display var(--motion) allow-discrete;
+  }
+
+  #map-tip[hidden],
+  body:not(.map) #map-empty,
+  #map-empty[hidden] {
+    opacity: 0;
+  }
+
+  @starting-style {
+    #map-tip,
+    #map-empty {
+      opacity: 0;
+    }
+  }
+
   /* the chats slide shut instead of vanishing, and so does the top bar in full screen; once shut they
      are hidden, so nothing in them takes a keypress */
   nav {
-    transition: flex-basis var(--motion) var(--ease), opacity var(--motion-fast) ease, border-width var(--motion) var(--ease), background-color 0.25s;
+    transition: flex-basis var(--motion) var(--ease), opacity var(--motion) ease, border-width var(--motion) var(--ease), background-color 0.25s;
   }
 
   body:not(.nav-open) nav,
@@ -2282,11 +2318,11 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
     opacity: 0;
     visibility: hidden;
     border-width: 0;
-    transition: flex-basis var(--motion) var(--ease), opacity var(--motion-fast) ease, border-width var(--motion) var(--ease), visibility 0s linear var(--motion);
+    transition: flex-basis var(--motion) var(--ease), opacity var(--motion) ease, border-width var(--motion) var(--ease), visibility 0s linear var(--motion);
   }
 
   #top {
-    transition: height var(--motion) var(--ease), opacity var(--motion-fast) ease, border-width var(--motion) var(--ease);
+    transition: height var(--motion) var(--ease), opacity var(--motion) ease, border-width var(--motion) var(--ease);
   }
 
   body.full #top {
@@ -2296,7 +2332,7 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
     opacity: 0;
     visibility: hidden;
     border-bottom-width: 0;
-    transition: height var(--motion) var(--ease), opacity var(--motion-fast) ease, border-width var(--motion) var(--ease), visibility 0s linear var(--motion);
+    transition: height var(--motion) var(--ease), opacity var(--motion) ease, border-width var(--motion) var(--ease), visibility 0s linear var(--motion);
   }
 
   /* what is inside keeps its width while the panel narrows, so it is cut off and not squeezed */
@@ -2309,13 +2345,13 @@ body.resizing:has(#panes.stacked #rz-split.dragging) {
   /* in a narrow window it floats over the view, so it slides from its edge */
   @media (max-width: 1000px) {
     nav {
-      transition: translate var(--motion) var(--ease), opacity var(--motion-fast) ease;
+      transition: translate var(--motion) var(--ease), opacity var(--motion) ease;
     }
 
     body:not(.nav-open) nav,
     body.full nav {
       translate: -100% 0;
-      transition: translate var(--motion) var(--ease), opacity var(--motion-fast) ease, visibility 0s linear var(--motion);
+      transition: translate var(--motion) var(--ease), opacity var(--motion) ease, visibility 0s linear var(--motion);
     }
   }
 }

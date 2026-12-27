@@ -1521,7 +1521,7 @@ export const createMap = ({ canvas, tip, caption, bar, onTree, onFolders }) => {
     let at = event.at ?? Date.now()
     const from = index.get(lastPath.get(event.cwd))
     const to = index.get(touch.path)
-    if (web && event.cwd === shownCwd && from !== undefined && to !== undefined && from !== to && Date.now() - at < 4000) {
+    if (web && !calm && event.cwd === shownCwd && from !== undefined && to !== undefined && from !== to && Date.now() - at < 4000) {
       trails.push({ kind, at: Date.now(), path: web.arc(web.spots[from], web.spots[to], 40) })
       at = Date.now() + TRAIL_MS // it lights up when the comet lands
     }

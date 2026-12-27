@@ -11,7 +11,7 @@
 :root {
   --oxy-ease: cubic-bezier(0.22, 1, 0.36, 1);     /* smooth deceleration */
   --oxy-spring: cubic-bezier(0.34, 1.56, 0.64, 1); /* slight overshoot */
-  --oxy-d: var(--motion, 240ms);
+  --oxy-d: var(--motion, 260ms);
   --oxy-hi: inset 0 1px 0 rgba(255, 255, 255, 0.08);
   --oxy-sh1: 0 1px 2px rgba(0, 0, 0, 0.25), 0 6px 18px rgba(0, 0, 0, 0.22);
   --ease: var(--oxy-ease); /* the app's own transitions (panels, menus) use the smoother curve */
@@ -81,7 +81,7 @@
 @keyframes oxy-breathe { 50% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--nfg) 16%, transparent); } }
 @media (prefers-reduced-motion: no-preference) {
   @media (max-width: 1000px) {
-    body.nav-open nav { transition: translate calc(var(--oxy-d) * 2.4) var(--oxy-spring), opacity var(--motion-fast, 150ms) ease; }
+    body.nav-open nav { transition: translate calc(var(--oxy-d) * 2.4) var(--oxy-spring), opacity var(--oxy-d) ease; }
   }
   body.oxy-nav-in nav .node { animation: oxy-row-in calc(var(--oxy-d) * 2.2) var(--oxy-spring) backwards; }
   body.oxy-nav-in nav .node:nth-child(2) { animation-delay: 60ms; }
@@ -112,7 +112,7 @@
 @keyframes oxy-item-in { from { opacity: 0; transform: translateY(6px); } }
 @media (prefers-reduced-motion: no-preference) {
   :is(.menu, #map-show, #replay, #inspector, #banner, #map-caption) {
-    transition: opacity var(--motion-fast, 150ms) ease, translate calc(var(--oxy-d) * 2.2) var(--oxy-spring), scale calc(var(--oxy-d) * 2) var(--oxy-spring), display var(--motion-fast, 150ms) allow-discrete;
+    transition: opacity var(--oxy-d) ease, translate var(--oxy-d) var(--oxy-spring), scale var(--oxy-d) var(--oxy-spring), display var(--oxy-d) allow-discrete;
   }
   .menu { transform-origin: top left; }
   :is(.menu, #map-show, #replay, #inspector, #banner, #map-caption)[hidden] { scale: 0.9; }
@@ -146,8 +146,9 @@
 #settings .seg button { transition: background-color var(--cbs-dur), color var(--cbs-dur), box-shadow var(--cbs-dur), transform calc(var(--cbs-dur) * 1.4) var(--oxy-spring); }
 @media (min-width: 641px) and (min-height: 501px) and (prefers-reduced-motion: no-preference) {
   .cbs { animation-duration: calc(var(--cbs-dur) * 2); animation-timing-function: var(--oxy-spring); }
-  .cbs-overlay.closing .cbs { animation-duration: calc(var(--cbs-dur) * 0.75); animation-timing-function: ease-in; }
+  .cbs-overlay.closing .cbs { animation-duration: var(--cbs-dur); animation-timing-function: ease-in; }
 }
+.cbs-ind { transition: transform calc(var(--cbs-dur) * 2.2) var(--oxy-spring), height var(--cbs-dur), width var(--cbs-dur); }
 
 /* ── 10. Alert pill: a dot grows into a pill, holds, shrinks back (oxygen.js) ── */
 .oxy-alert {
@@ -155,8 +156,10 @@
   display: flex; align-items: center; gap: 10px; overflow: hidden; white-space: nowrap;
   width: 34px; height: 34px; padding: 0 9px; border-radius: 17px;
   background: #000; color: #fff; border: 1px solid var(--line); font-size: 13px;
-  transition: width calc(var(--oxy-d) * 3.2) var(--oxy-spring), box-shadow calc(var(--oxy-d) * 2) var(--oxy-ease);
+  transition: width calc(var(--oxy-d) * 3.2) var(--oxy-spring), box-shadow calc(var(--oxy-d) * 2) var(--oxy-ease), opacity var(--oxy-d) ease;
 }
+@starting-style { .oxy-alert { opacity: 0; } }
+.oxy-alert.gone { opacity: 0; }
 .oxy-alert i { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--acc); }
 .oxy-alert span { opacity: 0; transition: opacity calc(var(--oxy-d) * 1.4) var(--oxy-ease) calc(var(--oxy-d) * 0.6); overflow: hidden; text-overflow: ellipsis; }
 .oxy-alert.open {

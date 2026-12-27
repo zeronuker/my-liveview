@@ -190,7 +190,8 @@ export const createPane = ({ index, getPrefs, isPaused, didFail, onSettle, onSta
     const line = el.getBoundingClientRect()
     const off = line.top + line.height / 2 - (box.top + box.height / 2)
     if (smooth && Math.abs(off) < box.height * 0.2) return false
-    rowsEl.scrollTo({ top: rowsEl.scrollTop + off, behavior: smooth ? 'smooth' : 'instant' })
+    const glide = smooth && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    rowsEl.scrollTo({ top: rowsEl.scrollTop + off, behavior: glide ? 'smooth' : 'instant' })
     return smooth
   }
 
